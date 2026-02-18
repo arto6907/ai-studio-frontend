@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Gėlių Analizė</title>
+    <style>
+        /* Gražus, modernus dizainas */
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #f0f2f5; 
+            color: #333; 
+            padding: 20px; 
+            display: flex; 
+            justify-content: center; 
+        }
+        .container { 
+            background: white; 
+            padding: 30px; 
+            border-radius: 12px; 
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05); 
+            max-width: 600px; 
+            width: 100%; 
+        }
+        h1 { text-align: center; color: #2c3e50; font-size: 24px;}
+        
+        /* Nuotraukos įkėlimo laukas */
+        .upload-area { 
+            border: 2px dashed #3498db; 
+            padding: 20px; 
+            text-align: center; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            margin-bottom: 20px; 
+            transition: 0.3s; 
+            background-color: #fafbfc;
+        }
+        .upload-area:hover { background-color: #ebf5fb; }
+        img#preview { 
+            max-width: 100%; 
+            max-height: 300px; 
+            margin-top: 15px; 
+            border-radius: 8px; 
+            display: none; 
+            object-fit: cover;
+        }
+        
+        /* Mygtukas */
+        button { 
+            width: 100%; 
+            padding: 14px; 
+            background-color: #2ecc71; 
+            color: white; 
+            border: none; 
+            border-radius: 8px; 
+            font-size: 16px; 
+            cursor: pointer; 
+            transition: 0.3s; 
+            font-weight: bold; 
+        }
+        button:hover { background-color: #27ae60; }
+        button:disabled { background-color: #bdc3c7; cursor: not-allowed; }
+        
+        /* Krovimo animacija */
+        .loader { 
+            display: none; 
+            text-align: center; 
+            margin-top: 20px; 
+            font-weight: bold; 
+            color: #e67e22; 
+        }
+        
+        /* Rezultatų kortelė */
+        .result-card { 
+            margin-top: 30px; 
+            padding: 20px; 
+            border: 1px solid #e0e0e0; 
+            border-radius: 8px; 
+            background-color: #ffffff; 
+            display: none; 
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        .result-card h2 { margin-top: 0; color: #2980b9; }
+        
+        /* Žymos (Tags) faktams */
+        .tag { 
+            display: inline-block; 
+            background: #f1f2f6; 
+            color: #2f3542; 
+            padding: 6px 12px; 
+            border-radius: 20px; 
+            font-size: 14px; 
+            margin-right: 8px; 
+            margin-bottom: 8px; 
+            border: 1px solid #dfe4ea;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>🌸 AI Prekės Kortelės Generatorius</h1>
+        
+        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+            <p>📸 Spustelėkite čia ir pasirinkite gėlių nuotrauką</p>
+            <input type="file" id="fileInput" accept="image/*" style="display: none;" onchange="previewImage(event)">
+            <img id="preview" alt="Nuotraukos peržiūra">
+        </div>
+
+        <button id="analyzeBtn" onclick="analyzeImage()" disabled>✨ Generuoti aprašymą</button>
+
+        <div class="loader" id="loader">
+            ⏳ AI modeliai analizuoja ir verčia... (Prašome palaukti ~30 sek.)
+        </div>
+
+        <div class="result-card" id="resultCard">
+            <h2 id="resTitle">Pavadinimas</h2>
+            <p><strong>Aprašymas:</strong> <span id="resDesc"></span></p>
+            <p><strong>Alt Tekstas:</strong> <span id="resAlt"></span></p>
+            <hr style="border: 0; border-top: 1px solid #eee; margin: 15px 0;">
+            <div id="resTags">
+                </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedFile = null;
+
+        // 1. Parodome nuotrauką ekrane, kai ją pasirenka
+        function previewImage(event) {
+            const file = event.target.files[0];
+            if (file) {
+                selectedFile = file;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('preview');
+                    img.src = e.target.result;
+                    img.style.display = 'block';
+                    document.getElementById('analyzeBtn').disabled = false; // Įjungiame mygtuką
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // 2. Siunčiame nuotrauką į jūsų Node.js serverį
+        async function analyzeImage() {
+            if (!selectedFile) return;
+
+            const btn = document.getElementById('analyzeBtn');
+            const loader = document.getElementById('loader');
+            const resultCard = document.getElementById('resultCard');
+
+            // Paslepiame senus rezultatus, parodome krovimą
+            btn.disabled = true;
+            loader.style.display = 'block';
+            resultCard.style.display = 'none';
+
+            // Paruošiame failą siuntimui
+            const formData = new FormData();
+            formData.append('image', selectedFile);
+
+            try {
+                // Skambiname į mūsų pačių pasirašytą backend'ą!
+                const response = await fetch('http://localhost:3005/api/pipeline', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const json = await response.json();
+
+                if (json.ok) {
+                    const data = json.data;
+                    
+                    // Užpildome HTML elementus gautais duomenimis
+                    document.getElementById('resTitle').innerText = data.title;
+                    document.getElementById('resDesc').innerText = data.description;
+                    document.getElementById('resAlt').innerText = data.altText;
+
+                    // Sudėliojame faktus (Gėles, spalvas, pakuotę) į gražias žymas (Tags)
+                    const tagsDiv = document.getElementById('resTags');
+                    tagsDiv.innerHTML = ''; 
+
+                    data.facts.geles.forEach(g => {
+                        tagsDiv.innerHTML += `<span class="tag">🌷 ${g.pavadinimas} (${g.kiekis})</span>`;
+                    });
+                    data.facts.spalvos.forEach(s => {
+                        tagsDiv.innerHTML += `<span class="tag">🎨 ${s.spalva}</span>`;
+                    });
+                    if (data.facts.ipakavimas) {
+                        tagsDiv.innerHTML += `<span class="tag">🎁 ${data.facts.ipakavimas}</span>`;
+                    }
+
+                    // Parodome kortelę
+                    resultCard.style.display = 'block';
+                } else {
+                    alert("Klaida iš serverio: " + json.error);
+                }
+            } catch (err) {
+                alert("Nepavyko susisiekti su serveriu! Ar tikrai veikia jūsų 'node server.js' terminale?");
+                console.error(err);
+            } finally {
+                // Grąžiname mygtuką į pradinę būseną
+                btn.disabled = false;
+                loader.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
